@@ -3,70 +3,29 @@
 //! This module defines the CLI arguments using clap's derive macros,
 //! providing a type-safe and self-documenting interface.
 
-use crate::output::OutputFormat;
 use clap::Parser;
 use std::path::PathBuf;
 
-/// Speech-to-text transcription using Whisper.
+/// Real-time speech-to-text transcription using Whisper.
 ///
-/// Transcribe audio files or record from microphone using the whisper.cpp engine.
-/// Supports WAV files and microphone input, outputs in multiple formats.
+/// Stream transcription from microphone in real-time using the whisper.cpp engine.
+/// Press Enter to stop. Outputs transcribed text as you speak.
 #[derive(Parser, Debug)]
 #[command(name = "rusty-whisper")]
 #[command(author, version, about, long_about = None)]
 #[command(after_help = "EXAMPLES:
-    # Basic transcription from file
-    rusty-whisper audio.wav
-
-    # Record from microphone (press Enter to stop)
-    rusty-whisper --record
-
-    # Record with max duration of 30 seconds
-    rusty-whisper --record --duration 30
-
-    # Stream transcription in real-time as you speak
-    rusty-whisper --stream
+    # Start streaming transcription (press Enter to stop)
+    rusty-whisper
 
     # Use a specific model
-    rusty-whisper audio.wav --model medium
-
-    # Output as JSON with timestamps
-    rusty-whisper audio.wav --format json > transcript.json
-
-    # Generate SRT subtitles
-    rusty-whisper video-audio.wav --format srt > subtitles.srt
+    rusty-whisper --model medium
 
     # Use a specific language
-    rusty-whisper audio.wav --language es
+    rusty-whisper --language es
 
     # Verbose output with timing info
-    rusty-whisper audio.wav -v")]
+    rusty-whisper -v")]
 pub struct Args {
-    /// Path to the audio file to transcribe.
-    ///
-    /// Required unless --record or --stream is specified.
-    #[arg(value_name = "FILE", required_unless_present_any = ["record", "stream"])]
-    pub input: Option<PathBuf>,
-
-    /// Record audio from microphone instead of reading from file.
-    ///
-    /// Press Enter to stop recording. Use with --duration to set a max length.
-    #[arg(short, long)]
-    pub record: bool,
-
-    /// Stream transcription in real-time from microphone.
-    ///
-    /// Transcribes audio chunks as you speak, outputting text immediately.
-    /// Press Enter to stop. Implicitly enables --record.
-    #[arg(short, long)]
-    pub stream: bool,
-
-    /// Maximum recording duration in seconds (only with --record or --stream).
-    ///
-    /// If not specified, recording continues until Enter is pressed.
-    #[arg(short = 'd', long, value_name = "SECONDS")]
-    pub duration: Option<f32>,
-
     /// Whisper model to use.
     ///
     /// Can be a model name (tiny, base, small, medium, large) or a full path
@@ -88,15 +47,6 @@ pub struct Args {
     /// Default is 4, which works well for most systems.
     #[arg(short, long, default_value = "4")]
     pub threads: u32,
-
-    /// Output format for the transcription.
-    ///
-    /// - text: Plain text (default)
-    /// - json: JSON with segments and timestamps
-    /// - srt: SubRip subtitle format
-    /// - vtt: WebVTT subtitle format
-    #[arg(short, long, value_enum, default_value = "text")]
-    pub format: OutputFormat,
 
     /// Enable verbose output.
     ///
@@ -166,77 +116,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_args_parsing_basic() {
-        let args = Args::parse_from(["rusty-whisper", "test.wav"]);
-        assert_eq!(args.input, Some(PathBuf::from("test.wav")));
+    fn test_args_parsing_defaults() {
+        let args = Args::parse_from(["rusty-whisper"]);
         assert_eq!(args.model, "base.en");
         assert_eq!(args.language, "auto");
         assert_eq!(args.threads, 4);
-        assert_eq!(args.format, OutputFormat::Text);
         assert!(!args.verbose);
-        assert!(!args.record);
-        assert!(!args.stream);
     }
 
     #[test]
-    fn test_args_parsing_record_mode() {
-        let args = Args::parse_from(["rusty-whisper", "--record"]);
-        assert!(args.record);
-        assert!(!args.stream);
-        assert!(args.input.is_none());
-        assert!(args.duration.is_none());
-    }
-
-    #[test]
-    fn test_args_parsing_stream_mode() {
-        let args = Args::parse_from(["rusty-whisper", "--stream"]);
-        assert!(args.stream);
-        assert!(args.input.is_none());
-        assert!(args.duration.is_none());
-    }
-
-    #[test]
-    fn test_args_parsing_stream_short_flag() {
-        let args = Args::parse_from(["rusty-whisper", "-s"]);
-        assert!(args.stream);
-    }
-
-    #[test]
-    fn test_args_parsing_record_with_duration() {
-        let args = Args::parse_from(["rusty-whisper", "--record", "--duration", "30"]);
-        assert!(args.record);
-        assert!(args.input.is_none());
-        assert_eq!(args.duration, Some(30.0));
-    }
-
-    #[test]
-    fn test_args_parsing_record_short_flags() {
-        let args = Args::parse_from(["rusty-whisper", "-r", "-d", "10"]);
-        assert!(args.record);
-        assert_eq!(args.duration, Some(10.0));
-    }
-
-    #[test]
-    fn test_args_parsing_full() {
+    fn test_args_parsing_with_options() {
         let args = Args::parse_from([
             "rusty-whisper",
-            "audio.wav",
             "--model",
             "medium",
             "--language",
             "es",
             "--threads",
             "8",
-            "--format",
-            "json",
             "-v",
         ]);
 
-        assert_eq!(args.input, Some(PathBuf::from("audio.wav")));
         assert_eq!(args.model, "medium");
         assert_eq!(args.language, "es");
         assert_eq!(args.threads, 8);
-        assert_eq!(args.format, OutputFormat::Json);
         assert!(args.verbose);
     }
 
@@ -244,26 +147,22 @@ mod tests {
     fn test_args_parsing_short_flags() {
         let args = Args::parse_from([
             "rusty-whisper",
-            "audio.wav",
             "-m",
             "small",
             "-l",
             "fr",
             "-t",
             "2",
-            "-f",
-            "srt",
         ]);
 
         assert_eq!(args.model, "small");
         assert_eq!(args.language, "fr");
         assert_eq!(args.threads, 2);
-        assert_eq!(args.format, OutputFormat::Srt);
     }
 
     #[test]
     fn test_model_path_resolution_not_found() {
-        let args = Args::parse_from(["rusty-whisper", "test.wav", "-m", "nonexistent"]);
+        let args = Args::parse_from(["rusty-whisper", "-m", "nonexistent"]);
         let result = args.resolve_model_path();
         assert!(result.is_err());
         let err = result.unwrap_err();

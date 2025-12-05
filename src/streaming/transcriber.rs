@@ -12,6 +12,42 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
+/// Information about an audio input device.
+#[derive(Debug, Clone)]
+pub struct InputDeviceInfo {
+    /// Device name.
+    pub name: String,
+    /// Default sample rate in Hz.
+    pub sample_rate: u32,
+    /// Number of channels.
+    pub channels: u16,
+    /// Sample format (e.g., "F32", "I16").
+    pub sample_format: String,
+}
+
+/// Returns information about the default input device.
+pub fn get_input_device_info() -> Result<InputDeviceInfo> {
+    let host = cpal::default_host();
+    let device = host
+        .default_input_device()
+        .ok_or(AudioError::NoInputDevice)?;
+
+    let name = device
+        .name()
+        .unwrap_or_else(|_| "Unknown device".to_string());
+
+    let config = device
+        .default_input_config()
+        .map_err(|e| AudioError::DeviceConfig(e.to_string()))?;
+
+    Ok(InputDeviceInfo {
+        name,
+        sample_rate: config.sample_rate().0,
+        channels: config.channels(),
+        sample_format: format!("{:?}", config.sample_format()),
+    })
+}
+
 /// Configuration for streaming transcription.
 #[derive(Debug, Clone)]
 pub struct StreamingConfig {

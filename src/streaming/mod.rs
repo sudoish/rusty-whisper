@@ -5,4 +5,4 @@
 
 mod transcriber;
 
-pub use transcriber::{stream_transcribe, StreamingConfig};
+pub use transcriber::{get_input_device_info, stream_transcribe, InputDeviceInfo, StreamingConfig};
