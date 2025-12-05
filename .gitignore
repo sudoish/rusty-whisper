@@ -1,0 +1,35 @@
+# Rust build artifacts
+/target/
+debug/
+*.pdb
+
+# Cargo.lock - uncomment if this is a library
+# Cargo.lock
+
+# Model files (large binaries)
+*.bin
+*.ggml
+models/*.bin
+models/*.ggml
+
+# Audio files (test artifacts)
+*.wav
+*.mp3
+*.ogg
+*.flac
+!sample.wav
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE/Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local
