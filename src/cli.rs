@@ -24,6 +24,9 @@ use std::path::PathBuf;
     # Record with max duration of 30 seconds
     rusty-whisper --record --duration 30
 
+    # Stream transcription in real-time as you speak
+    rusty-whisper --stream
+
     # Use a specific model
     rusty-whisper audio.wav --model medium
 
@@ -41,8 +44,8 @@ use std::path::PathBuf;
 pub struct Args {
     /// Path to the audio file to transcribe.
     ///
-    /// Required unless --record is specified.
-    #[arg(value_name = "FILE", required_unless_present = "record")]
+    /// Required unless --record or --stream is specified.
+    #[arg(value_name = "FILE", required_unless_present_any = ["record", "stream"])]
     pub input: Option<PathBuf>,
 
     /// Record audio from microphone instead of reading from file.
@@ -51,7 +54,14 @@ pub struct Args {
     #[arg(short, long)]
     pub record: bool,
 
-    /// Maximum recording duration in seconds (only with --record).
+    /// Stream transcription in real-time from microphone.
+    ///
+    /// Transcribes audio chunks as you speak, outputting text immediately.
+    /// Press Enter to stop. Implicitly enables --record.
+    #[arg(short, long)]
+    pub stream: bool,
+
+    /// Maximum recording duration in seconds (only with --record or --stream).
     ///
     /// If not specified, recording continues until Enter is pressed.
     #[arg(short = 'd', long, value_name = "SECONDS")]
@@ -165,14 +175,30 @@ mod tests {
         assert_eq!(args.format, OutputFormat::Text);
         assert!(!args.verbose);
         assert!(!args.record);
+        assert!(!args.stream);
     }
 
     #[test]
     fn test_args_parsing_record_mode() {
         let args = Args::parse_from(["rusty-whisper", "--record"]);
         assert!(args.record);
+        assert!(!args.stream);
         assert!(args.input.is_none());
         assert!(args.duration.is_none());
+    }
+
+    #[test]
+    fn test_args_parsing_stream_mode() {
+        let args = Args::parse_from(["rusty-whisper", "--stream"]);
+        assert!(args.stream);
+        assert!(args.input.is_none());
+        assert!(args.duration.is_none());
+    }
+
+    #[test]
+    fn test_args_parsing_stream_short_flag() {
+        let args = Args::parse_from(["rusty-whisper", "-s"]);
+        assert!(args.stream);
     }
 
     #[test]

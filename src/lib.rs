@@ -21,6 +21,7 @@ pub mod audio;
 pub mod cli;
 pub mod error;
 pub mod output;
+pub mod streaming;
 pub mod stt;
 
 pub use error::{Error, Result};
