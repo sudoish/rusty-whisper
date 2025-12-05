@@ -1,11 +1,11 @@
 # Rusty Whisper
 
-A command-line tool for local speech-to-text transcription using [Whisper](https://github.com/openai/whisper), powered by [whisper.cpp](https://github.com/ggerganov/whisper.cpp) via Rust bindings.
+A command-line tool for real-time speech-to-text streaming transcription using [Whisper](https://github.com/openai/whisper), powered by [whisper.cpp](https://github.com/ggerganov/whisper.cpp) via Rust bindings.
 
 ## Features
 
+- Real-time streaming transcription from microphone
 - Local transcription (no API calls, fully offline)
-- Multiple output formats: plain text, JSON, SRT, and WebVTT subtitles
 - Support for various Whisper model sizes (tiny, base, small, medium, large)
 - Multilingual support with automatic language detection
 - Configurable CPU thread count for performance tuning
@@ -47,25 +47,23 @@ Available models (English-only versions have `.en` suffix):
 
 ## Usage
 
+Simply run the command to start streaming transcription from your microphone:
+
 ```bash
-# Basic transcription
-rusty-whisper audio.wav
+# Start streaming transcription (press Enter to stop)
+rusty-whisper
 
 # Use a specific model
-rusty-whisper audio.wav --model medium
-
-# Output as JSON with timestamps
-rusty-whisper audio.wav --format json > transcript.json
-
-# Generate SRT subtitles
-rusty-whisper video-audio.wav --format srt > subtitles.srt
+rusty-whisper --model medium
 
 # Use a specific language
-rusty-whisper audio.wav --language es
+rusty-whisper --language es
 
 # Verbose output with timing info
-rusty-whisper audio.wav -v
+rusty-whisper -v
 ```
+
+The tool will listen to your microphone and output transcribed text in real-time. Press Enter to stop.
 
 ### Options
 
@@ -74,7 +72,6 @@ rusty-whisper audio.wav -v
 | `-m, --model <MODEL>` | Model name or path | `base.en` |
 | `-l, --language <LANG>` | Language code (or `auto`) | `auto` |
 | `-t, --threads <N>` | CPU threads for inference | `4` |
-| `-f, --format <FMT>` | Output format: `text`, `json`, `srt`, `vtt` | `text` |
 | `-v, --verbose` | Show processing details | off |
 
 ### Model path resolution
@@ -86,22 +83,23 @@ The tool searches for models in this order:
 
 ## Library Usage
 
-Rusty Whisper can also be used as a library:
+Rusty Whisper can also be used as a library for streaming transcription:
 
 ```rust
-use rusty_whisper::stt::{WhisperTranscriber, Transcriber};
-use rusty_whisper::audio::read_audio_file;
+use rusty_whisper::stt::WhisperTranscriber;
+use rusty_whisper::streaming::{stream_transcribe, StreamingConfig};
+use rusty_whisper::output::TerminalOutputHandler;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
-let audio = read_audio_file("audio.wav")?;
 let transcriber = WhisperTranscriber::new("models/ggml-base.en.bin")?;
-let result = transcriber.transcribe(&audio.samples)?;
+let mut handler = TerminalOutputHandler::new();
+let stop_signal = Arc::new(AtomicBool::new(false));
+let config = StreamingConfig::default();
 
-println!("{}", result.text);
+// Transcribes from microphone until stop_signal is set
+let duration = stream_transcribe(&transcriber, &mut handler, stop_signal, config)?;
 ```
-
-## Audio Format
-
-Input audio must be a WAV file. The tool automatically resamples to 16kHz mono as required by Whisper.
 
 ## License
 
