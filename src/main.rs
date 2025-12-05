@@ -1,14 +1,18 @@
 //! Rusty Whisper - Speech-to-text transcription CLI.
 //!
-//! A command-line tool for transcribing audio files using Whisper.
+//! A command-line tool for transcribing audio files or microphone input using Whisper.
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use rusty_whisper::audio::read_audio_file;
+use rusty_whisper::audio::{
+    get_input_device_info, read_audio_file, record_from_mic, AudioData, RecordingConfig,
+};
 use rusty_whisper::cli::Args;
 use rusty_whisper::output::format_output;
 use rusty_whisper::stt::{Transcriber, WhisperConfig, WhisperTranscriber};
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 fn main() -> Result<()> {
@@ -38,29 +42,22 @@ fn run(args: &Args) -> Result<()> {
 
     if args.verbose {
         eprintln!("Model: {}", model_path.display());
-        eprintln!("Input: {}", args.input.display());
+        if args.record {
+            eprintln!("Input: microphone");
+        } else if let Some(ref input) = args.input {
+            eprintln!("Input: {}", input.display());
+        }
         eprintln!("Language: {}", args.language);
         eprintln!("Threads: {}", args.threads);
         eprintln!();
     }
 
-    // Load audio file
-    if args.verbose {
-        eprint!("Loading audio... ");
-        io::stderr().flush()?;
-    }
-
-    let audio_start = Instant::now();
-    let audio = read_audio_file(&args.input)
-        .with_context(|| format!("Failed to read audio file: {}", args.input.display()))?;
-
-    if args.verbose {
-        eprintln!(
-            "done ({:.2}s, {:.1}s audio)",
-            audio_start.elapsed().as_secs_f32(),
-            audio.duration_secs
-        );
-    }
+    // Get audio from file or microphone
+    let audio = if args.record {
+        record_audio(args)?
+    } else {
+        load_audio_file(args)?
+    };
 
     // Initialize transcriber
     if args.verbose {
@@ -123,4 +120,95 @@ fn run(args: &Args) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Records audio from the microphone.
+fn record_audio(args: &Args) -> Result<AudioData> {
+    // Show device info in verbose mode
+    if args.verbose {
+        if let Ok(info) = get_input_device_info() {
+            eprintln!("Recording device: {}", info.name);
+            eprintln!(
+                "Device config: {}Hz, {} channels, {}",
+                info.sample_rate, info.channels, info.sample_format
+            );
+            eprintln!();
+        }
+    }
+
+    // Build recording config
+    let mut config = RecordingConfig::default();
+    if let Some(duration) = args.duration {
+        config = config.with_max_duration(duration);
+    }
+
+    // Create stop signal
+    let stop_signal = Arc::new(AtomicBool::new(false));
+    let stop_signal_clone = Arc::clone(&stop_signal);
+
+    // Spawn thread to wait for Enter key
+    let input_thread = std::thread::spawn(move || {
+        let stdin = io::stdin();
+        let mut stdin_lock = stdin.lock();
+        let mut buf = String::new();
+        let _ = stdin_lock.read_line(&mut buf);
+        stop_signal_clone.store(true, Ordering::Relaxed);
+    });
+
+    // Print recording instructions
+    if let Some(duration) = args.duration {
+        eprintln!(
+            "Recording... (press Enter to stop, max {:.0}s)",
+            duration
+        );
+    } else {
+        eprintln!("Recording... (press Enter to stop)");
+    }
+
+    let record_start = Instant::now();
+
+    // Start recording
+    let audio = record_from_mic(stop_signal, config).context("Failed to record audio")?;
+
+    // Clean up input thread
+    drop(input_thread);
+
+    eprintln!(
+        "Recorded {:.2}s of audio ({:.2}s elapsed)",
+        audio.duration_secs,
+        record_start.elapsed().as_secs_f32()
+    );
+
+    if args.verbose {
+        eprintln!();
+    }
+
+    Ok(audio)
+}
+
+/// Loads audio from a file.
+fn load_audio_file(args: &Args) -> Result<AudioData> {
+    let input_path = args
+        .input
+        .as_ref()
+        .expect("input path required when not recording");
+
+    if args.verbose {
+        eprint!("Loading audio... ");
+        io::stderr().flush()?;
+    }
+
+    let audio_start = Instant::now();
+    let audio = read_audio_file(input_path)
+        .with_context(|| format!("Failed to read audio file: {}", input_path.display()))?;
+
+    if args.verbose {
+        eprintln!(
+            "done ({:.2}s, {:.1}s audio)",
+            audio_start.elapsed().as_secs_f32(),
+            audio.duration_secs
+        );
+    }
+
+    Ok(audio)
 }

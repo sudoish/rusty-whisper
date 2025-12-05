@@ -116,7 +116,7 @@ fn read_wav_file(path: &Path) -> Result<AudioData> {
 /// Resamples audio from one sample rate to another.
 ///
 /// Uses the rubato crate's FFT-based resampler for high-quality conversion.
-fn resample(samples: &[f32], from_rate: u32, to_rate: u32) -> Result<Vec<f32>> {
+pub fn resample(samples: &[f32], from_rate: u32, to_rate: u32) -> Result<Vec<f32>> {
     if from_rate == to_rate {
         return Ok(samples.to_vec());
     }

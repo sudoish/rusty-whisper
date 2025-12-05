@@ -55,6 +55,26 @@ pub enum AudioError {
     /// Generic I/O error.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+
+    /// No input device available.
+    #[error("No audio input device found. Please check your microphone connection.")]
+    NoInputDevice,
+
+    /// Failed to get default input configuration.
+    #[error("Failed to get input device configuration: {0}")]
+    DeviceConfig(String),
+
+    /// Failed to build input stream.
+    #[error("Failed to build audio input stream: {0}")]
+    StreamBuild(String),
+
+    /// Failed to start recording stream.
+    #[error("Failed to start recording: {0}")]
+    StreamStart(String),
+
+    /// Recording was interrupted.
+    #[error("Recording interrupted: {0}")]
+    RecordingInterrupted(String),
 }
 
 /// Errors related to model loading and configuration.

@@ -9,14 +9,20 @@ use std::path::PathBuf;
 
 /// Speech-to-text transcription using Whisper.
 ///
-/// Transcribe audio files locally using the whisper.cpp engine.
-/// Supports WAV files and outputs in multiple formats.
+/// Transcribe audio files or record from microphone using the whisper.cpp engine.
+/// Supports WAV files and microphone input, outputs in multiple formats.
 #[derive(Parser, Debug)]
 #[command(name = "rusty-whisper")]
 #[command(author, version, about, long_about = None)]
 #[command(after_help = "EXAMPLES:
-    # Basic transcription
+    # Basic transcription from file
     rusty-whisper audio.wav
+
+    # Record from microphone (press Enter to stop)
+    rusty-whisper --record
+
+    # Record with max duration of 30 seconds
+    rusty-whisper --record --duration 30
 
     # Use a specific model
     rusty-whisper audio.wav --model medium
@@ -35,9 +41,21 @@ use std::path::PathBuf;
 pub struct Args {
     /// Path to the audio file to transcribe.
     ///
-    /// Must be a WAV file at 16kHz sample rate.
-    #[arg(value_name = "FILE")]
-    pub input: PathBuf,
+    /// Required unless --record is specified.
+    #[arg(value_name = "FILE", required_unless_present = "record")]
+    pub input: Option<PathBuf>,
+
+    /// Record audio from microphone instead of reading from file.
+    ///
+    /// Press Enter to stop recording. Use with --duration to set a max length.
+    #[arg(short, long)]
+    pub record: bool,
+
+    /// Maximum recording duration in seconds (only with --record).
+    ///
+    /// If not specified, recording continues until Enter is pressed.
+    #[arg(short = 'd', long, value_name = "SECONDS")]
+    pub duration: Option<f32>,
 
     /// Whisper model to use.
     ///
@@ -140,12 +158,36 @@ mod tests {
     #[test]
     fn test_args_parsing_basic() {
         let args = Args::parse_from(["rusty-whisper", "test.wav"]);
-        assert_eq!(args.input, PathBuf::from("test.wav"));
+        assert_eq!(args.input, Some(PathBuf::from("test.wav")));
         assert_eq!(args.model, "base.en");
         assert_eq!(args.language, "auto");
         assert_eq!(args.threads, 4);
         assert_eq!(args.format, OutputFormat::Text);
         assert!(!args.verbose);
+        assert!(!args.record);
+    }
+
+    #[test]
+    fn test_args_parsing_record_mode() {
+        let args = Args::parse_from(["rusty-whisper", "--record"]);
+        assert!(args.record);
+        assert!(args.input.is_none());
+        assert!(args.duration.is_none());
+    }
+
+    #[test]
+    fn test_args_parsing_record_with_duration() {
+        let args = Args::parse_from(["rusty-whisper", "--record", "--duration", "30"]);
+        assert!(args.record);
+        assert!(args.input.is_none());
+        assert_eq!(args.duration, Some(30.0));
+    }
+
+    #[test]
+    fn test_args_parsing_record_short_flags() {
+        let args = Args::parse_from(["rusty-whisper", "-r", "-d", "10"]);
+        assert!(args.record);
+        assert_eq!(args.duration, Some(10.0));
     }
 
     #[test]
@@ -164,7 +206,7 @@ mod tests {
             "-v",
         ]);
 
-        assert_eq!(args.input, PathBuf::from("audio.wav"));
+        assert_eq!(args.input, Some(PathBuf::from("audio.wav")));
         assert_eq!(args.model, "medium");
         assert_eq!(args.language, "es");
         assert_eq!(args.threads, 8);
